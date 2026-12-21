@@ -1,0 +1,31 @@
+name: Belegung aktualisieren
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: belegung
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 .github/availability.py availability.json
+      - name: Speichern und veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- availability.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Belegung aktualisiert" -- availability.json
+          git push
+          # Pushes mit dem Actions-Token lösen keinen Pages-Build aus
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
