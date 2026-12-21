@@ -1,0 +1,168 @@
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Mobiles Menü nach Auswahl oder mit Escape schließen
+const menu = $('.menu');
+menu?.addEventListener('click', e => { if (e.target.closest('a')) menu.open = false; });
+menu?.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { menu.open = false; $('summary', menu).focus(); }
+});
+
+// Untere Leiste nur zeigen, wenn weder der Hauptknopf im Einstieg noch das Formular sichtbar ist
+const form = $('#form');
+const bar = $('.bar');
+if (bar) {
+  const seen = new Set();
+  const io = new IntersectionObserver(list => {
+    for (const e of list) seen[e.isIntersecting ? 'add' : 'delete'](e.target);
+    bar.classList.toggle('away', seen.size > 0);
+  });
+  [$('.hero .actions'), form].filter(Boolean).forEach(el => io.observe(el));
+}
+
+// Aktuellen Abschnitt in der Navigation markieren (nur Startseite)
+const spy = new IntersectionObserver(list => {
+  for (const e of list) for (const a of $$(`nav a[href="#${e.target.id}"]`)) {
+    e.isIntersecting ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current');
+  }
+}, { rootMargin: '-40% 0px -55% 0px' });
+new Set($$('nav a[href^="#"]:not(.btn)').map(a => a.hash)).forEach(h => $(h) && spy.observe($(h)));
+
+// Dezentes Einblenden beim Scrollen; ohne JavaScript oder bei reduzierter Bewegung ist alles sofort sichtbar
+if (!calm) {
+  const io = new IntersectionObserver(list => list.filter(e => e.isIntersecting).forEach((e, n) => {
+    io.unobserve(e.target);
+    e.target.style.opacity = '';
+    e.target.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 350, delay: n * 40, easing: 'ease-out', fill: 'backwards' });
+  }), { rootMargin: '0px 0px -10% 0px' });
+  $$('.card').filter(el => el.getBoundingClientRect().top > innerHeight).forEach(el => { el.style.opacity = 0; io.observe(el); });
+}
+
+// Anfrage: prüft die Angaben und übergibt sie an WhatsApp oder das E-Mail-Programm
+if (form) {
+  const f = form.elements;
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const de = iso => iso.split('-').reverse().join('.');
+  f.anreise.min = f.abreise.min = today;
+
+  // Entwurf bis zum Schließen des Tabs behalten, auch beim Wechsel zwischen den Apartmentseiten
+  const fields = ['apartment', 'anreise', 'abreise', 'personen', 'firma', 'nachricht'];
+  try {
+    const draft = JSON.parse(sessionStorage.getItem('anfrage') || '{}');
+    for (const n of fields) if (draft[n] && !(n === 'apartment' && f.apartment.value)) f[n].value = draft[n];
+  } catch { /* Speicher gesperrt oder beschädigt: Formular startet leer */ }
+  const save = () => {
+    try { sessionStorage.setItem('anfrage', JSON.stringify(Object.fromEntries(fields.map(n => [n, f[n].value])))); } catch { /* Speicher gesperrt */ }
+  };
+
+  const maxGuests = () => Number(f.apartment.selectedOptions[0].dataset.max);
+  const checks = {
+    anreise: () => !f.anreise.value ? 'Bitte wählen Sie Ihren Anreisetag.'
+      : f.anreise.value < today ? 'Der Anreisetag liegt in der Vergangenheit. Bitte wählen Sie einen späteren Tag.' : '',
+    abreise: () => !f.abreise.value ? 'Bitte wählen Sie Ihren Abreisetag.'
+      : f.abreise.value <= f.anreise.value ? 'Die Abreise muss nach der Anreise liegen. Bitte wählen Sie einen späteren Tag.' : '',
+    personen: () => {
+      const n = Number(f.personen.value);
+      if (!Number.isInteger(n) || n < 1) return 'Bitte geben Sie die Anzahl der Personen an.';
+      return n > maxGuests() ? `Hier ist Platz für höchstens ${maxGuests()} Personen. Bitte ändern Sie die Anzahl oder das Apartment.` : '';
+    },
+  };
+  const summary = $('#summary');
+  const isBad = n => f[n].getAttribute('aria-invalid') === 'true';
+  const listErrors = () => {
+    const bad = Object.keys(checks).filter(isBad);
+    $('ul', summary).replaceChildren(...bad.map(n => {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = `#${n}`;
+      a.textContent = $(`#${n}-err`).textContent;
+      a.onclick = e => { e.preventDefault(); f[n].focus(); };
+      li.append(a);
+      return li;
+    }));
+    if (!bad.length) summary.hidden = true;
+    return bad;
+  };
+  const check = n => {
+    const msg = checks[n]();
+    $(`#${n}-err`).textContent = msg;
+    f[n].setAttribute('aria-invalid', String(!!msg));
+  };
+
+  form.addEventListener('focusout', e => { if (checks[e.target.name] && e.target.value) check(e.target.name); });
+  form.addEventListener('input', e => {
+    save();
+    if (e.target.name === 'anreise') f.abreise.min = f.anreise.value || today;
+    if (e.target.name === 'apartment') check('personen');
+    Object.keys(checks).filter(isBad).forEach(check);
+    if (!summary.hidden) listErrors();
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    Object.keys(checks).forEach(check);
+    const status = $('#form-status');
+    status.classList.remove('done');
+    if (listErrors().length) { summary.hidden = false; summary.focus(); return; }
+    const text = [
+      'Guten Tag,\n\nich interessiere mich für einen Aufenthalt bei 3-2-1meins Apartments.\n',
+      `Apartment: ${f.apartment.selectedOptions[0].text}`,
+      `Anreise: ${de(f.anreise.value)}`,
+      `Abreise: ${de(f.abreise.value)}`,
+      `Personen: ${f.personen.value}`,
+      f.firma.value.trim() && `Unternehmen: ${f.firma.value.trim()}`,
+      f.nachricht.value.trim() && `\n${f.nachricht.value.trim()}`,
+      '\nBitte senden Sie mir ein unverbindliches Angebot.\n\nVielen Dank!',
+    ].filter(Boolean).join('\n');
+    const mail = e.submitter?.value === 'mail';
+    if (mail) location.href = `mailto:${form.dataset.mail}?subject=${encodeURIComponent('Anfrage Apartment Remscheid')}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
+    else window.open(`https://wa.me/${form.dataset.wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    status.classList.add('done');
+    $('span', status).textContent = `Ihre Anfrage ist vorbereitet. Bitte senden Sie sie ${mail ? 'in Ihrem E-Mail-Programm' : 'in WhatsApp'} noch ab.`;
+  });
+}
+
+// Fotoansicht: Knöpfe, Pfeiltasten und Wischen; nach unten wischen schließt
+const viewer = $('.viewer');
+if (viewer) {
+  const links = $$('a[data-photo]');
+  const img = $('img', viewer);
+  let i = 0;
+  const show = n => {
+    i = (n + links.length) % links.length;
+    img.src = links[i].href;
+    img.alt = $('img', links[i]).alt;
+    $('figcaption', viewer).textContent = `${i + 1} von ${links.length}: ${links[i].dataset.photo}`;
+    if (!calm) img.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  };
+  links.forEach((a, n) => a.addEventListener('click', e => { e.preventDefault(); show(n); viewer.showModal(); }));
+  $('.prev', viewer).onclick = () => show(i - 1);
+  $('.next', viewer).onclick = () => show(i + 1);
+  $('.close', viewer).onclick = () => viewer.close();
+  viewer.addEventListener('close', () => links[i].focus());
+  viewer.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') show(i - 1);
+    if (e.key === 'ArrowRight') show(i + 1);
+  });
+  let start = null;
+  viewer.addEventListener('touchstart', e => {
+    start = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; // zwei Finger: Zoom nicht stören
+  }, { passive: true });
+  viewer.addEventListener('touchmove', e => {
+    if (start) img.style.transform = `translate(${e.touches[0].clientX - start[0]}px, ${Math.max(0, e.touches[0].clientY - start[1])}px)`;
+  }, { passive: true });
+  const end = e => {
+    img.style.transform = '';
+    if (!start || e.type === 'touchcancel') return;
+    const dx = e.changedTouches[0].clientX - start[0];
+    const dy = e.changedTouches[0].clientY - start[1];
+    start = null;
+    if (dy > 100 && dy > Math.abs(dx)) viewer.close();
+    else if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+  };
+  viewer.addEventListener('touchend', end);
+  viewer.addEventListener('touchcancel', end);
+}
