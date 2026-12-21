@@ -1,5 +1,6 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const en = document.documentElement.lang === 'en';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Mobiles Menü nach Auswahl oder mit Escape schließen
@@ -40,8 +41,11 @@ if (!calm) {
   $$('.card').filter(el => el.getBoundingClientRect().top > innerHeight).forEach(el => { el.style.opacity = 0; io.observe(el); });
 }
 
+const longDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const asOf = stand => en ? `${longDate(stand.slice(0, 10).split('.').reverse().join('-'))}, ${stand.slice(11)}` : `${stand} Uhr`;
+
 // Belegte Nächte (siehe availability.py); ohne Daten bleibt der Hinweis "auf Anfrage" stehen
-const stay = fetch('availability.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+const stay = fetch(new URL('availability.json', document.currentScript.src), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 
 const cal = $('#kalender');
 if (cal) stay.then(data => {
@@ -54,9 +58,9 @@ if (cal) stay.then(data => {
   const month = at => {
     const y = now.getFullYear(), m = now.getMonth() + at;
     const table = el('table');
-    table.append(el('caption', '', new Date(y, m, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })));
+    table.append(el('caption', '', new Date(y, m, 1).toLocaleDateString(en ? 'en-GB' : 'de-DE', { month: 'long', year: 'numeric' })));
     const head = table.createTHead().insertRow();
-    ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach(d => { const th = el('th', '', d); th.scope = 'col'; head.append(th); });
+    (en ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']).forEach(d => { const th = el('th', '', d); th.scope = 'col'; head.append(th); });
     const body = table.createTBody();
     let row = body.insertRow();
     for (let i = (new Date(y, m, 1).getDay() + 6) % 7; i > 0; i--) row.insertCell();
@@ -65,7 +69,7 @@ if (cal) stay.then(data => {
       const day = iso(y, m, d);
       const state = day < today ? 'past' : busy.has(day) ? 'busy' : day <= data.bis ? 'free' : 'past';
       const td = el('td', state, d);
-      if (state !== 'past') td.append(el('span', 'sr', state === 'busy' ? ' belegt' : ' frei'));
+      if (state !== 'past') td.append(el('span', 'sr', state === 'busy' ? (en ? ' booked' : ' belegt') : (en ? ' available' : ' frei')));
       row.append(td);
     }
     return table;
@@ -80,7 +84,9 @@ if (cal) stay.then(data => {
   };
   $('.prev', cal).onclick = () => show(at - 1);
   $('.next', cal).onclick = () => show(at + 1);
-  $('.cal-stand', cal).textContent = `Stand: ${data.stand} Uhr. Am Abreisetag ist eine neue Anreise möglich. Verbindlich ist unsere Bestätigung.`;
+  $('.cal-stand', cal).textContent = en
+    ? `As of ${asOf(data.stand)}. New arrivals are possible on departure days. Only our confirmation is binding.`
+    : `Stand: ${asOf(data.stand)}. Am Abreisetag ist eine neue Anreise möglich. Verbindlich ist unsere Bestätigung.`;
   show(0);
 });
 
@@ -89,7 +95,7 @@ if (form) {
   const f = form.elements;
   const now = new Date();
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-  const de = iso => iso.split('-').reverse().join('.');
+  const day = iso => en ? longDate(iso) : iso.split('-').reverse().join('.');
   f.anreise.min = f.abreise.min = today;
 
   // Entwurf bis zum Schließen des Tabs behalten, auch beim Wechsel zwischen den Apartmentseiten
@@ -104,14 +110,16 @@ if (form) {
 
   const maxGuests = () => Number(f.apartment.selectedOptions[0].dataset.max);
   const checks = {
-    anreise: () => !f.anreise.value ? 'Bitte wählen Sie Ihren Anreisetag.'
-      : f.anreise.value < today ? 'Der Anreisetag liegt in der Vergangenheit. Bitte wählen Sie einen späteren Tag.' : '',
-    abreise: () => !f.abreise.value ? 'Bitte wählen Sie Ihren Abreisetag.'
-      : f.abreise.value <= f.anreise.value ? 'Die Abreise muss nach der Anreise liegen. Bitte wählen Sie einen späteren Tag.' : '',
+    anreise: () => !f.anreise.value ? (en ? 'Please choose your arrival date.' : 'Bitte wählen Sie Ihren Anreisetag.')
+      : f.anreise.value < today ? (en ? 'The arrival date is in the past. Please choose a later date.' : 'Der Anreisetag liegt in der Vergangenheit. Bitte wählen Sie einen späteren Tag.') : '',
+    abreise: () => !f.abreise.value ? (en ? 'Please choose your departure date.' : 'Bitte wählen Sie Ihren Abreisetag.')
+      : f.abreise.value <= f.anreise.value ? (en ? 'Departure must be after arrival. Please choose a later date.' : 'Die Abreise muss nach der Anreise liegen. Bitte wählen Sie einen späteren Tag.') : '',
     personen: () => {
       const n = Number(f.personen.value);
-      if (!Number.isInteger(n) || n < 1) return 'Bitte geben Sie die Anzahl der Personen an.';
-      return n > maxGuests() ? `Hier ist Platz für höchstens ${maxGuests()} Personen. Bitte ändern Sie die Anzahl oder das Apartment.` : '';
+      if (!Number.isInteger(n) || n < 1) return en ? 'Please enter the number of guests.' : 'Bitte geben Sie die Anzahl der Personen an.';
+      if (n <= maxGuests()) return '';
+      return en ? `There is space for up to ${maxGuests()} guests here. Please change the number or the apartment.`
+        : `Hier ist Platz für höchstens ${maxGuests()} Personen. Bitte ändern Sie die Anzahl oder das Apartment.`;
     },
   };
   // Hinweis statt Sperre: Der Kalender kann älter sein als die letzte Buchung
@@ -119,8 +127,9 @@ if (form) {
     const data = await stay;
     const from = f.anreise.value, to = f.abreise.value;
     const taken = data?.belegt[f.apartment.value]?.some(d => d >= from && d < to);
-    $('#belegt').textContent = from && to && taken
-      ? `Laut Kalender (Stand ${data.stand} Uhr) ist dieses Apartment in Ihrem Zeitraum teilweise belegt. Sie können trotzdem unverbindlich anfragen.` : '';
+    $('#belegt').textContent = !(from && to && taken) ? '' : en
+      ? `According to the calendar (as of ${asOf(data.stand)}), this apartment is partly booked during your dates. You are still welcome to enquire without obligation.`
+      : `Laut Kalender (Stand ${asOf(data.stand)}) ist dieses Apartment in Ihrem Zeitraum teilweise belegt. Sie können trotzdem unverbindlich anfragen.`;
   };
   hint();
   const summary = $('#summary');
@@ -161,21 +170,32 @@ if (form) {
     const status = $('#form-status');
     status.classList.remove('done');
     if (listErrors().length) { summary.hidden = false; summary.focus(); return; }
-    const text = [
+    const text = (en ? [
+      'Hello,\n\nI am interested in a stay at 3-2-1meins Apartments.\n',
+      `Apartment: ${f.apartment.selectedOptions[0].text}`,
+      `Arrival: ${day(f.anreise.value)}`,
+      `Departure: ${day(f.abreise.value)}`,
+      `Guests: ${f.personen.value}`,
+      f.firma.value.trim() && `Company: ${f.firma.value.trim()}`,
+      f.nachricht.value.trim() && `\n${f.nachricht.value.trim()}`,
+      '\nPlease send me a non-binding offer.\n\nThank you!',
+    ] : [
       'Guten Tag,\n\nich interessiere mich für einen Aufenthalt bei 3-2-1meins Apartments.\n',
       `Apartment: ${f.apartment.selectedOptions[0].text}`,
-      `Anreise: ${de(f.anreise.value)}`,
-      `Abreise: ${de(f.abreise.value)}`,
+      `Anreise: ${day(f.anreise.value)}`,
+      `Abreise: ${day(f.abreise.value)}`,
       `Personen: ${f.personen.value}`,
       f.firma.value.trim() && `Unternehmen: ${f.firma.value.trim()}`,
       f.nachricht.value.trim() && `\n${f.nachricht.value.trim()}`,
       '\nBitte senden Sie mir ein unverbindliches Angebot.\n\nVielen Dank!',
-    ].filter(Boolean).join('\n');
+    ]).filter(Boolean).join('\n');
     const mail = e.submitter?.value === 'mail';
-    if (mail) location.href = `mailto:${form.dataset.mail}?subject=${encodeURIComponent('Anfrage Apartment Remscheid')}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
+    if (mail) location.href = `mailto:${form.dataset.mail}?subject=${encodeURIComponent(en ? 'Apartment enquiry Remscheid' : 'Anfrage Apartment Remscheid')}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
     else window.open(`https://wa.me/${form.dataset.wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     status.classList.add('done');
-    $('span', status).textContent = `Ihre Anfrage ist vorbereitet. Bitte senden Sie sie ${mail ? 'in Ihrem E-Mail-Programm' : 'in WhatsApp'} noch ab.`;
+    $('span', status).textContent = en
+      ? `Your enquiry is ready. Please send it ${mail ? 'in your email app' : 'in WhatsApp'}.`
+      : `Ihre Anfrage ist vorbereitet. Bitte senden Sie sie ${mail ? 'in Ihrem E-Mail-Programm' : 'in WhatsApp'} noch ab.`;
   });
 }
 
@@ -189,7 +209,7 @@ if (viewer) {
     i = (n + links.length) % links.length;
     img.src = links[i].href;
     img.alt = $('img', links[i]).alt;
-    $('figcaption', viewer).textContent = `${i + 1} von ${links.length}: ${links[i].dataset.photo}`;
+    $('figcaption', viewer).textContent = `${i + 1} ${en ? 'of' : 'von'} ${links.length}: ${links[i].dataset.photo}`;
     if (!calm) img.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   };
   links.forEach((a, n) => a.addEventListener('click', e => { e.preventDefault(); show(n); viewer.showModal(); }));
