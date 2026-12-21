@@ -266,6 +266,29 @@ main { margin-top: calc(-1 * var(--header)); }
 .viewer .prev { left: calc(50% - 64px); }
 .viewer .next { right: calc(50% - 64px); }
 
+/* Belegungskalender */
+.cal { position: relative; margin-top: var(--space-lg); padding: var(--space-md) var(--space-base); max-width: 880px; }
+.cal-nav { position: absolute; inset: var(--space-base) var(--space-base) auto; display: flex; justify-content: space-between; }
+.cal-nav button { width: 48px; height: 48px; display: grid; place-items: center; background: none; color: inherit; border: 1px solid var(--color-muted-foreground); border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--enter), color var(--enter); }
+.cal-nav button:not(:disabled):is(:hover, :active) { background: var(--color-primary); color: var(--color-on-primary); }
+.cal-nav button:disabled { opacity: .38; cursor: default; }
+.cal-nav svg { width: var(--icon); height: var(--icon); }
+.cal-months { display: grid; gap: var(--space-xl); min-height: 24rem; }
+.cal table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
+.cal caption { font: 600 1.5rem/2rem var(--font-heading); margin-bottom: var(--space-md); }
+.cal th { font-size: .875rem; font-weight: 600; color: var(--color-muted-foreground); }
+.cal td { height: 2.75rem; text-align: center; border-radius: var(--radius-sm); }
+.cal td.free { border: 1px solid var(--color-border); font-weight: 600; }
+.cal td.past { color: var(--color-muted-foreground); }
+.cal td.busy, .cal-legend .busy { background: var(--color-secondary); color: var(--color-on-primary); text-decoration: line-through; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); margin: var(--space-md) 0 var(--space-sm); }
+.cal-legend span { display: flex; align-items: center; gap: var(--space-sm); }
+.cal-legend i { width: 1.25rem; height: 1.25rem; border: 1px solid var(--color-muted-foreground); border-radius: 4px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hint:not(:empty) { margin-top: var(--space-base); padding: var(--space-base); border-left: 4px solid var(--color-accent); background: var(--color-background); }
+@media (max-width: 767px) { .cal table + table { display: none; } }
+@media (min-width: 768px) { .cal { padding: var(--space-md); } .cal-months { grid-template-columns: 1fr 1fr; } }
+
 /* Rechtstexte */
 .legal { padding-top: calc(var(--space-xl) + var(--header)); overflow-wrap: break-word; }
 .legal h1 { font-size: clamp(2rem, 1.5rem + 2.4vw, 4rem); }

@@ -40,6 +40,50 @@ if (!calm) {
   $$('.card').filter(el => el.getBoundingClientRect().top > innerHeight).forEach(el => { el.style.opacity = 0; io.observe(el); });
 }
 
+// Belegte Nächte (siehe availability.py); ohne Daten bleibt der Hinweis "auf Anfrage" stehen
+const stay = fetch('availability.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+
+const cal = $('#kalender');
+if (cal) stay.then(data => {
+  if (!data) { $$('.cal-nav, .cal-months, .cal-legend', cal).forEach(el => el.remove()); return; }
+  const busy = new Set(data.belegt[cal.dataset.slug]);
+  const now = new Date();
+  const iso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  const today = iso(now.getFullYear(), now.getMonth(), now.getDate());
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
+  const month = at => {
+    const y = now.getFullYear(), m = now.getMonth() + at;
+    const table = el('table');
+    table.append(el('caption', '', new Date(y, m, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })));
+    const head = table.createTHead().insertRow();
+    ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach(d => { const th = el('th', '', d); th.scope = 'col'; head.append(th); });
+    const body = table.createTBody();
+    let row = body.insertRow();
+    for (let i = (new Date(y, m, 1).getDay() + 6) % 7; i > 0; i--) row.insertCell();
+    for (let d = 1, last = new Date(y, m + 1, 0).getDate(); d <= last; d++) {
+      if (row.cells.length === 7) row = body.insertRow();
+      const day = iso(y, m, d);
+      const state = day < today ? 'past' : busy.has(day) ? 'busy' : day <= data.bis ? 'free' : 'past';
+      const td = el('td', state, d);
+      if (state !== 'past') td.append(el('span', 'sr', state === 'busy' ? ' belegt' : ' frei'));
+      row.append(td);
+    }
+    return table;
+  };
+  const max = (Number(data.bis.slice(0, 4)) - now.getFullYear()) * 12 + Number(data.bis.slice(5, 7)) - 1 - now.getMonth();
+  let at = 0;
+  const show = n => {
+    at = Math.min(Math.max(n, 0), max);
+    $('.cal-months', cal).replaceChildren(month(at), month(at + 1));
+    $('.prev', cal).disabled = at === 0;
+    $('.next', cal).disabled = at === max;
+  };
+  $('.prev', cal).onclick = () => show(at - 1);
+  $('.next', cal).onclick = () => show(at + 1);
+  $('.cal-stand', cal).textContent = `Stand: ${data.stand} Uhr. Am Abreisetag ist eine neue Anreise möglich. Verbindlich ist unsere Bestätigung.`;
+  show(0);
+});
+
 // Anfrage: prüft die Angaben und übergibt sie an WhatsApp oder das E-Mail-Programm
 if (form) {
   const f = form.elements;
@@ -70,6 +114,15 @@ if (form) {
       return n > maxGuests() ? `Hier ist Platz für höchstens ${maxGuests()} Personen. Bitte ändern Sie die Anzahl oder das Apartment.` : '';
     },
   };
+  // Hinweis statt Sperre: Der Kalender kann älter sein als die letzte Buchung
+  const hint = async () => {
+    const data = await stay;
+    const from = f.anreise.value, to = f.abreise.value;
+    const taken = data?.belegt[f.apartment.value]?.some(d => d >= from && d < to);
+    $('#belegt').textContent = from && to && taken
+      ? `Laut Kalender (Stand ${data.stand} Uhr) ist dieses Apartment in Ihrem Zeitraum teilweise belegt. Sie können trotzdem unverbindlich anfragen.` : '';
+  };
+  hint();
   const summary = $('#summary');
   const isBad = n => f[n].getAttribute('aria-invalid') === 'true';
   const listErrors = () => {
@@ -95,6 +148,7 @@ if (form) {
   form.addEventListener('focusout', e => { if (checks[e.target.name] && e.target.value) check(e.target.name); });
   form.addEventListener('input', e => {
     save();
+    hint();
     if (e.target.name === 'anreise') f.abreise.min = f.anreise.value || today;
     if (e.target.name === 'apartment') check('personen');
     Object.keys(checks).filter(isBad).forEach(check);

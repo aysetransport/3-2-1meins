@@ -132,7 +132,7 @@
       <div class="field"><label for="abreise">Abreise <span class="req" aria-hidden="true">*</span></label><input type="date" id="abreise" name="abreise" required aria-describedby="abreise-err"><span class="err" id="abreise-err"></span></div>
       <div class="field"><label for="personen">Personen <span class="req" aria-hidden="true">*</span></label><input type="number" inputmode="numeric" id="personen" name="personen" min="1" max="15" value="2" required aria-describedby="personen-err"><span class="err" id="personen-err"></span></div>
       <div class="field"><label for="apartment">Apartment</label><select id="apartment" name="apartment"><option value="" data-max="15">Bitte beraten Sie mich</option><option value="muengstener-bruecke" data-max="6">Müngstener Brücke (bis 6 Personen)</option><option value="schloss-burg" data-max="6">Schloss Burg (bis 6 Personen)</option><option value="roentgen" data-max="3">Röntgen (bis 3 Personen)</option></select></div>
-    </div></fieldset>
+    </div><p class="hint" id="belegt" role="status"></p></fieldset>
     <fieldset><legend>Weitere Angaben</legend><div class="pair">
       <div class="field"><label for="firma">Unternehmen <small>(optional)</small></label><input id="firma" name="firma" autocomplete="organization"></div>
       <div class="field"><label for="nachricht">Nachricht <small>(optional)</small></label><textarea id="nachricht" name="nachricht" rows="3"></textarea></div>
